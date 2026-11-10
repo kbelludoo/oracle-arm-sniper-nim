@@ -1,0 +1,16 @@
+[Unit]
+Description=⚡ Oracle ARM Capacity Sniper (Nim Nativo Zero-GC)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/oracle-arm-sniper-nim
+ExecStart=/opt/oracle-arm-sniper-nim/oracle-arm-sniper-linux-nim
+Restart=always
+RestartSec=10s
+LimitNOFILE=65535
+Environment="SNIPER_PORT=8096"
+
+[Install]
+WantedBy=multi-user.target

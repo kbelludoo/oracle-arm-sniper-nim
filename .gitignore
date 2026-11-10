@@ -1,0 +1,11 @@
+# Binaries
+oracle-arm-sniper-linux-nim
+*.exe
+*.o
+*.a
+nimcache/
+
+# Keys & Secrets
+*.pem
+.secrets.json
+config.json
