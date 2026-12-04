@@ -39,42 +39,53 @@ proc defaultSniperConfig(): SniperConfig =
   result.userId = "ocid1.user.oc1..aaaaaaaavw35prmrdzh3r4tyomphzni7jb3ornnfninipwwgzkgdsgzqfpja"
   result.fingerprint = "32:10:91:56:8a:0d:23:08:bb:69:41:78:dd:74:24:64"
   result.compartmentId = result.tenancyId
-  result.subnetId = "ocid1.subnet.oc1.sa-saopaulo-1.aaaaaaaakdqbspnv64bkj5xoyc66gqvdvevgkugz43j4w56w3r44n46757lq"
-  result.imageId = "ocid1.image.oc1.sa-saopaulo-1.aaaaaaaapvy33q3nuh6x654iihvjkyq6h76qfgl6g4j535dvyf54pffnwhia"
+  result.subnetId = "ocid1.subnet.oc1.sa-saopaulo-1.aaaaaaaamhykqtiezgqujpjb3qwpt7sx6be7kduziztuf5q7g5jdjgk3vxga"
+  result.imageId = "ocid1.image.oc1.sa-saopaulo-1.aaaaaaaamgy43642gy2ta7pdh6etf6ye5kspe5u5bvj4hxvhrgjqwi3lohkq"
   result.sshKey = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDSx8Loag4kbo5jj2p4+REZzO6TanBxPDTKyCavdIQKKcIfoyVJgS7cnNAIfEZdV5S5jbH7xmOXGz5B3EXJngScCAHawyve2MPyR6C1z/UNduhsR4PvHlyWldvVLvT1lNXjGIwVGh21maVHPdFK2YHA1up7Zx3ttfyqSzxQX19/gyx805DLTm5EA7MF1ja6p8J4N6JACqnfTMVTkDwKUNNSxOXdCuYh3IZkDgJ9QdGhHm8D7OwmvyZdzgrZ2F5q8upP1F1b3F80gh9XMJaLJFK5xUFzWJykudFiqz5sRUUVU/LlUjsEKQjPFtXtlsbL1XKv1tDbhHO8wouTI5EQxdT5"
-  result.ads = @["sa-saopaulo-1-ad-1"]
+  result.ads = @["vzaS:SA-SAOPAULO-1-AD-1"]
 
-  let candidates = [
-    "saopaulo_key.pem",
-    "C:\\Users\\kbell\\.oci\\saopaulo_key.pem",
-    "/home/ubuntu/.oci/saopaulo_key.pem"
-  ]
-  for c in candidates:
-    if fileExists(c):
-      result.keyPath = c
-      break
+  let envKey = getEnv("OCI_KEY_PATH", "")
+  if envKey.len > 0 and fileExists(envKey):
+    result.keyPath = envKey
+  else:
+    let candidates = [
+      "saopaulo_key.pem",
+      "C:\\Users\\kbell\\.oci\\saopaulo_key.pem",
+      "/home/ubuntu/.oci/saopaulo_key.pem"
+    ]
+    for c in candidates:
+      if fileExists(c):
+        result.keyPath = c
+        break
 
 proc signString(keyPath, stringToSign: string): string =
-  # Assina com RSA SHA256 usando OpenSSL CLI compatível
+  # Assina com RSA SHA256 usando OpenSSL CLI compatível sem vazar processos zumbis
   try:
     var p = startProcess("openssl", args = ["dgst", "-sha256", "-sign", keyPath], options = {poUsePath})
-    p.inputStream.write(stringToSign)
-    p.inputStream.close()
-    var sigBinary = p.outputStream.readAll()
-    p.close()
-    return encode(sigBinary)
+    try:
+      p.inputStream.write(stringToSign)
+      p.inputStream.close()
+      let sigBinary = p.outputStream.readAll()
+      discard p.waitForExit()
+      return encode(sigBinary).strip()
+    finally:
+      p.close()
   except CatchableError as e:
     echo "❌ Erro ao assinar com OpenSSL: ", e.msg
     return ""
 
 proc buildOciAuth(cfg: SniperConfig, httpMethod, pathQuery, host, dateStr: string, body: string): tuple[authHeader, sha256B64: string] =
-  # Gera SHA256 do body
+  # Gera SHA256 do body sem vazar processos zumbis
   let hashCmd = startProcess("openssl", args = ["dgst", "-sha256", "-binary"], options = {poUsePath})
-  hashCmd.inputStream.write(body)
-  hashCmd.inputStream.close()
-  let shaBinary = hashCmd.outputStream.readAll()
-  hashCmd.close()
-  let sha256B64 = encode(shaBinary)
+  var shaBinary = ""
+  try:
+    hashCmd.inputStream.write(body)
+    hashCmd.inputStream.close()
+    shaBinary = hashCmd.outputStream.readAll()
+    discard hashCmd.waitForExit()
+  finally:
+    hashCmd.close()
+  let sha256B64 = encode(shaBinary).strip()
 
   let cl = body.len
   let stringToSign = "(request-target): " & httpMethod.toLowerAscii() & " " & pathQuery & "\n" &
@@ -169,10 +180,14 @@ proc startHttpServer(state: SniperState, port: int) {.async.} =
   proc cb(req: Request) {.async, gcsafe.} =
     var headers = newHttpHeaders([
       ("Access-Control-Allow-Origin", "*"),
+      ("X-Content-Type-Options", "nosniff"),
+      ("X-Frame-Options", "DENY"),
       ("Content-Type", "application/json; charset=utf-8")
     ])
 
-    if req.url.path == "/status.json" or req.url.path == "/api/status":
+    if req.url.path == "/health" or req.url.path == "/livez":
+      await req.respond(Http200, "{\"status\":\"ok\"}", headers)
+    elif req.url.path == "/status.json" or req.url.path == "/api/status":
       let body = %*{
         "engine": "Native Nim 2.2 ORC",
         "total_attempts": state.totalAttempts,
