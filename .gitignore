@@ -9,3 +9,7 @@ nimcache/
 *.pem
 .secrets.json
 config.json
+
+tmp/
+*.tmp
+
