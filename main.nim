@@ -1,6 +1,12 @@
-import std/[os, osproc, streams, strutils, json, times, httpclient, base64, asyncdispatch, asynchttpserver, options]
+import std/[os, osproc, streams, strutils, json, times, httpclient, base64, asyncdispatch, asynchttpserver, options, random]
 
 type
+  LaunchOutcome* = enum
+    loSuccess
+    loRateLimited
+    loOutOfCapacity
+    loTransientError
+
   InstanceInfo* = object
     id*: string
     publicIp*: string
@@ -21,6 +27,9 @@ type
 
   SniperState* = ref object
     totalAttempts*: uint64
+    rateLimitHits*: uint64
+    consecutiveRateLimits*: int
+    nextCheckSec*: int
     lastAttemptTime*: string
     lastMessage*: string
     createdInstance*: Option[InstanceInfo]
@@ -28,10 +37,61 @@ type
 proc newSniperState*(): SniperState =
   result = SniperState(
     totalAttempts: 0,
+    rateLimitHits: 0,
+    consecutiveRateLimits: 0,
+    nextCheckSec: 0,
     lastAttemptTime: "",
     lastMessage: "Inicializando Sniper...",
     createdInstance: none(InstanceInfo)
   )
+
+func classifyOciResponse*(httpStatus, message, rawBody: string): LaunchOutcome =
+  ## Classifies an OCI LaunchInstance response into a deterministic retry outcome.
+  if httpStatus.startsWith("200") or httpStatus.startsWith("201"):
+    return loSuccess
+  let msgLower = message.toLowerAscii()
+  let bodyLower = rawBody.toLowerAscii()
+  if httpStatus.startsWith("429") or
+     "too many requests" in msgLower or
+     "toomanyrequests" in bodyLower or
+     "too many requests" in bodyLower:
+    return loRateLimited
+  if "out of host capacity" in msgLower or "out of host capacity" in bodyLower:
+    return loOutOfCapacity
+  return loTransientError
+
+func computeCooldownSec*(outcome: LaunchOutcome, consecutiveRateLimits, randPercent: int): int =
+  ## Computes the sleep duration in seconds based on outcome and rate-limit streak.
+  let pct = clamp(randPercent, 0, 100)
+  case outcome
+  of loSuccess:
+    result = 0
+  of loOutOfCapacity:
+    # 75s..115s jitter avoids OCI 429 burst bucket while maintaining steady capacity checks
+    result = 75 + (pct * 40) div 100
+  of loRateLimited:
+    let streak = max(consecutiveRateLimits, 1)
+    let baseSec = 180 + (pct * 60) div 100
+    let multiplier = 1 shl min(streak - 1, 2)
+    result = min(baseSec * multiplier, 600)
+  of loTransientError:
+    result = 30 + (pct * 30) div 100
+
+proc parseCreatedInstance*(rawBody: string): Option[InstanceInfo] =
+  ## Extracts created instance metadata from an OCI 200/201 JSON payload when present.
+  try:
+    let j = parseJson(rawBody)
+    let id = j{"id"}.getStr("")
+    if id.len == 0:
+      return none(InstanceInfo)
+    result = some(InstanceInfo(
+      id: id,
+      publicIp: j{"publicIp"}.getStr(""),
+      privateIp: j{"privateIp"}.getStr(""),
+      state: j{"lifecycleState"}.getStr("PROVISIONING")
+    ))
+  except CatchableError:
+    result = none(InstanceInfo)
 
 proc defaultSniperConfig(): SniperConfig =
   result.region = "sa-saopaulo-1"
@@ -101,7 +161,7 @@ proc buildOciAuth(cfg: SniperConfig, httpMethod, pathQuery, host, dateStr: strin
   let authHeader = "Signature version=\"1\",keyId=\"" & keyId & "\",algorithm=\"rsa-sha256\",headers=\"" & headersList & "\",signature=\"" & sigB64 & "\""
   return (authHeader, sha256B64)
 
-proc attemptLaunch(cfg: SniperConfig, state: SniperState, ad: string): Future[bool] {.async.} =
+proc attemptLaunch(cfg: SniperConfig, state: SniperState, ad: string): Future[LaunchOutcome] {.async.} =
   state.totalAttempts.inc()
   state.lastAttemptTime = $now()
 
@@ -138,8 +198,7 @@ proc attemptLaunch(cfg: SniperConfig, state: SniperState, ad: string): Future[bo
 
   if cfg.keyPath.len == 0 or not fileExists(cfg.keyPath):
     state.lastMessage = "Aguardando chave PEM válida (.oci/saopaulo_key.pem)"
-    echo "⚠️ [Sniper] ", state.lastMessage
-    return false
+    return loTransientError
 
   let (authHeader, sha256B64) = buildOciAuth(cfg, "post", pathQuery, host, dateStr, bodyStr)
 
@@ -159,20 +218,36 @@ proc attemptLaunch(cfg: SniperConfig, state: SniperState, ad: string): Future[bo
   try:
     let resp = await client.post(url, bodyStr)
     let respBody = await resp.body
-    if resp.status.startsWith("200") or resp.status.startsWith("201"):
-      echo "🎉 [SNIPER SUCESSO] INSTÂNCIA CRIADA COM SUCESSO!"
+    let j = try: parseJson(respBody) except CatchableError: newJObject()
+    let msg = j{"message"}.getStr(resp.status)
+    let outcome = classifyOciResponse(resp.status, msg, respBody)
+
+    case outcome
+    of loSuccess:
+      state.consecutiveRateLimits = 0
+      state.createdInstance = parseCreatedInstance(respBody)
       state.lastMessage = "🎉 SUCESSO! Instância A1.Flex provisionada na Oracle Cloud SP!"
-      return true
-    else:
-      let j = try: parseJson(respBody) except CatchableError: newJObject()
-      let msg = j{"message"}.getStr(resp.status)
+      echo "🎉 [SNIPER SUCESSO] INSTÂNCIA CRIADA COM SUCESSO!"
+      if state.createdInstance.isSome:
+        echo "🆔 OCID: ", state.createdInstance.get().id
+      echo "Resposta OCI: ", respBody
+      stdout.flushFile()
+      return loSuccess
+    of loRateLimited:
+      state.rateLimitHits.inc()
+      state.consecutiveRateLimits.inc()
+      state.lastMessage = "Rate-limit 429 (streak=" & $state.consecutiveRateLimits & "): " & msg
+      return loRateLimited
+    of loOutOfCapacity:
+      state.consecutiveRateLimits = 0
       state.lastMessage = "Tentativa #" & $state.totalAttempts & " em " & ad & ": " & msg
-      echo "⏳ [Sniper #", state.totalAttempts, "] ", msg
+      return loOutOfCapacity
+    of loTransientError:
+      state.lastMessage = "Tentativa #" & $state.totalAttempts & " (" & resp.status & "): " & msg
+      return loTransientError
   except CatchableError as e:
     state.lastMessage = "Erro de conexão: " & e.msg
-    echo "⚠️ [Sniper] ", state.lastMessage
-
-  return false
+    return loTransientError
 
 proc startHttpServer(state: SniperState, port: int) {.async.} =
   var server = newAsyncHttpServer()
@@ -191,8 +266,12 @@ proc startHttpServer(state: SniperState, port: int) {.async.} =
       let body = %*{
         "engine": "Native Nim 2.2 ORC",
         "total_attempts": state.totalAttempts,
+        "rate_limit_hits": state.rateLimitHits,
+        "consecutive_rate_limits": state.consecutiveRateLimits,
+        "next_check_sec": state.nextCheckSec,
         "last_attempt": state.lastAttemptTime,
         "status_message": state.lastMessage,
+        "created_instance": if state.createdInstance.isSome: %state.createdInstance.get() else: newJNull(),
         "target": "Ubuntu 26.04 ARM (2 OCPUs, 12GB RAM, 200GB NVMe)"
       }
       await req.respond(Http200, $body, headers)
@@ -202,12 +281,13 @@ proc startHttpServer(state: SniperState, port: int) {.async.} =
       <body style="background:#090d16; color:#f0f6fc; font-family:monospace; padding:30px;">
         <h2>⚡ ORACLE ARM CAPACITY SNIPER (NIM NATIVO)</h2>
         <p>Alvo: <b>Ubuntu ARM (2 OCPUs, 12 GB RAM, 200 GB NVMe) em São Paulo</b></p>
-        <p>Tentativas Realizadas: <b>""" & $state.totalAttempts & """</b></p>
+        <p>Tentativas Realizadas: <b>""" & $state.totalAttempts & """</b> | Rate Limits (429): <b>""" & $state.rateLimitHits & """</b></p>
         <p>Último Status: <i>""" & state.lastMessage & """</i></p>
       </body></html>"""
       await req.respond(Http200, html, headers)
 
   echo "🌐 [Sniper Dashboard] Online em http://0.0.0.0:", port
+  stdout.flushFile()
   await server.serve(Port(port), cb, "0.0.0.0")
 
 proc main() =
@@ -215,6 +295,7 @@ proc main() =
   echo "       ⚡ ORACLE ARM CAPACITY SNIPER — 100% NIM NATIVO (ZERO-GC ORC) ⚡        "
   echo "      Alvo: São Paulo A1.Flex (2 OCPUs, 12 GB RAM, 200 GB NVMe) • < 3MB RAM     "
   echo "================================================================================"
+  stdout.flushFile()
 
   let cfg = defaultSniperConfig()
   let state = newSniperState()
@@ -222,13 +303,27 @@ proc main() =
   asyncCheck startHttpServer(state, port)
 
   proc sniperLoop() {.async.} =
+    var rng = initRand(epochTime().int64)
     while true:
       for ad in cfg.ads:
-        let success = await attemptLaunch(cfg, state, ad)
-        if success:
+        let outcome = await attemptLaunch(cfg, state, ad)
+        if outcome == loSuccess:
           echo "🏆 Instância adquirida! Finalizando ciclo de sniping."
+          stdout.flushFile()
           return
-        await sleepAsync(45_000) # Checa a cada 45 segundos
+        let waitSec = computeCooldownSec(outcome, state.consecutiveRateLimits, rng.rand(100))
+        state.nextCheckSec = waitSec
+        case outcome
+        of loRateLimited:
+          echo "⚠️ [Sniper #", state.totalAttempts, "] Rate-limit 429 (streak=", state.consecutiveRateLimits, "). Cooldown de ", waitSec, "s..."
+        of loOutOfCapacity:
+          echo "⏳ [Sniper #", state.totalAttempts, "] Out of host capacity. Próxima checagem em ", waitSec, "s..."
+        of loTransientError:
+          echo "⚠️ [Sniper #", state.totalAttempts, "] ", state.lastMessage, " | Próxima checagem em ", waitSec, "s..."
+        of loSuccess:
+          discard
+        stdout.flushFile()
+        await sleepAsync(waitSec * 1000)
 
   asyncCheck sniperLoop()
   runForever()
