@@ -51,3 +51,12 @@ suite "mini IA oracle sniper":
     writeFile(log, conteudo & "linha corrompida pesos=zz\n")
     check carregarMiniIaSniper(log).pesos == ia.pesos
     removeFile(log)
+  test "loop ligado: desfecho 429 grava log ruim e retoma":
+    let log = getTempDir() / "mini_ia_loop_sniper.log"
+    removeFile(log)
+    var ia = carregarMiniIaSniper(log)
+    let m = MedidasSniper(rateLimit: true, streakRateLimit: 4, tentativas: 200)
+    ia.aprender(m, saida = 0, funcionou = false)  # tentativa tomou 429
+    check readFile(log).contains("resultado=ruim")
+    check carregarMiniIaSniper(log).pesos == ia.pesos
+    removeFile(log)
