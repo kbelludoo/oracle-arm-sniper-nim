@@ -305,9 +305,21 @@ proc main() =
 
   proc sniperLoop() {.async.} =
     var rng = initRand(epochTime().int64)
+    var iaSniper = carregarMiniIaSniper()
     while true:
       for ad in cfg.ads:
         let outcome = await attemptLaunch(cfg, state, ad)
+        # Sinal real do loop: desfecho da tentativa. Sem 429 o
+        # cooldown funcionou; 429/transiente e ruim. Nao cria
+        # instancia nem gasta: so aprende dentro do limite.
+        let medidas = MedidasSniper(
+          rateLimit: outcome == loRateLimited,
+          semCapacidade: outcome == loOutOfCapacity,
+          transiente: outcome == loTransientError,
+          streakRateLimit: state.consecutiveRateLimits,
+          tentativas: int(state.totalAttempts))
+        iaSniper.aprender(medidas, saida = 0,
+          funcionou = outcome in [loSuccess, loOutOfCapacity])
         if outcome == loSuccess:
           echo "🏆 Instância adquirida! Finalizando ciclo de sniping."
           stdout.flushFile()
@@ -315,12 +327,7 @@ proc main() =
         let baseWaitSec = computeCooldownSec(outcome, state.consecutiveRateLimits, rng.rand(100))
         # Mini IA especialista ajusta o cooldown dentro do limite;
         # em rate-limit nunca espera menos que a base anti-429.
-        let waitSec = carregarMiniIaSniper().ajustar(MedidasSniper(
-          rateLimit: outcome == loRateLimited,
-          semCapacidade: outcome == loOutOfCapacity,
-          transiente: outcome == loTransientError,
-          streakRateLimit: state.consecutiveRateLimits,
-          tentativas: int(state.totalAttempts)),
+        let waitSec = iaSniper.ajustar(medidas,
           cooldownBaseSec = baseWaitSec).cooldownSec
         state.nextCheckSec = waitSec
         case outcome
