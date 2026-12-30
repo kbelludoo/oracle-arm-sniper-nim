@@ -1,4 +1,5 @@
 import std/[os, osproc, streams, strutils, json, times, httpclient, base64, asyncdispatch, asynchttpserver, options, random]
+import mini_ia
 
 type
   LaunchOutcome* = enum
@@ -311,7 +312,16 @@ proc main() =
           echo "🏆 Instância adquirida! Finalizando ciclo de sniping."
           stdout.flushFile()
           return
-        let waitSec = computeCooldownSec(outcome, state.consecutiveRateLimits, rng.rand(100))
+        let baseWaitSec = computeCooldownSec(outcome, state.consecutiveRateLimits, rng.rand(100))
+        # Mini IA especialista ajusta o cooldown dentro do limite;
+        # em rate-limit nunca espera menos que a base anti-429.
+        let waitSec = carregarMiniIaSniper().ajustar(MedidasSniper(
+          rateLimit: outcome == loRateLimited,
+          semCapacidade: outcome == loOutOfCapacity,
+          transiente: outcome == loTransientError,
+          streakRateLimit: state.consecutiveRateLimits,
+          tentativas: int(state.totalAttempts)),
+          cooldownBaseSec = baseWaitSec).cooldownSec
         state.nextCheckSec = waitSec
         case outcome
         of loRateLimited:
