@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>⚡ Oracle ARM Sniper // Nim Nativo Zero-GC</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-base: #060911;
+            --bg-surface: #0c1221;
+            --bg-card: #111a2e;
+            --border: #1e293b;
+            --primary: #38bdf8;
+            --accent-green: #22c55e;
+            --accent-amber: #f59e0b;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --font-main: 'Plus Jakarta Sans', sans-serif;
+            --font-code: 'JetBrains Mono', monospace;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { background: var(--bg-base); color: var(--text-main); font-family: var(--font-main); line-height: 1.6; }
+        .container { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
+        header { border-bottom: 1px solid var(--border); padding: 18px 0; background: rgba(6, 9, 17, 0.9); backdrop-filter: blur(12px); position: sticky; top: 0; }
+        .nav-wrapper { display: flex; justify-content: space-between; align-items: center; }
+        .logo { font-weight: 800; font-size: 1.2rem; color: #fff; text-decoration: none; }
+        .hero { text-align: center; padding: 50px 0 30px; }
+        .hero h1 { font-size: 2.6rem; font-weight: 800; margin-bottom: 14px; }
+        .hero p { color: var(--text-muted); font-size: 1.1rem; max-width: 680px; margin: 0 auto; }
+        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-top: 30px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
+        .metric { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+        .metric-title { font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 4px; }
+        .metric-val { font-size: 1.5rem; font-weight: 800; font-family: var(--font-code); color: var(--primary); }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="container nav-wrapper">
+            <a href="#" class="logo">⚡ oracle-arm-sniper-nim</a>
+            <a href="https://github.com/kbelludoo/oracle-arm-sniper-nim" target="_blank" style="color:var(--primary); text-decoration:none; font-weight:600; font-size:0.9rem;">GitHub Repo →</a>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="hero">
+            <h1>Oracle Cloud ARM Capacity Sniper em Nim 2.2</h1>
+            <p>Sniper contínuo para provisionamento de instâncias A1.Flex (4 OCPU / 24GB RAM) em São Paulo com assinatura RSA SHA256 nativa e menos de 3 MB de RAM.</p>
+        </section>
+
+        <section class="card">
+            <div class="grid">
+                <div class="metric">
+                    <div class="metric-title">Região Alvo</div>
+                    <div class="metric-val" style="font-size:1.1rem;">🇧🇷 sa-saopaulo-1</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-title">Shape</div>
+                    <div class="metric-val" style="font-size:1.1rem;">VM.Standard.A1.Flex</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-title">Status do Sniper</div>
+                    <div class="metric-val" style="color:var(--accent-green); font-size:1.2rem;">ONLINE (ORC)</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-title">Consumo de Memória</div>
+                    <div class="metric-val">&lt; 3 MB</div>
+                </div>
+            </div>
+            <p style="color:var(--text-muted); font-size:0.9rem;">Operação autônoma com alertas no Telegram e dashboard JSON em `/status.json`.</p>
+        </section>
+    </main>
+</body>
+</html>

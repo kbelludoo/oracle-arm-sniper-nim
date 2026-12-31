@@ -1,77 +1,50 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>⚡ Oracle ARM Sniper // Nim Nativo Zero-GC</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-base: #060911;
-            --bg-surface: #0c1221;
-            --bg-card: #111a2e;
-            --border: #1e293b;
-            --primary: #38bdf8;
-            --accent-green: #22c55e;
-            --accent-amber: #f59e0b;
-            --text-main: #f8fafc;
-            --text-muted: #94a3b8;
-            --font-main: 'Plus Jakarta Sans', sans-serif;
-            --font-code: 'JetBrains Mono', monospace;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { background: var(--bg-base); color: var(--text-main); font-family: var(--font-main); line-height: 1.6; }
-        .container { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
-        header { border-bottom: 1px solid var(--border); padding: 18px 0; background: rgba(6, 9, 17, 0.9); backdrop-filter: blur(12px); position: sticky; top: 0; }
-        .nav-wrapper { display: flex; justify-content: space-between; align-items: center; }
-        .logo { font-weight: 800; font-size: 1.2rem; color: #fff; text-decoration: none; }
-        .hero { text-align: center; padding: 50px 0 30px; }
-        .hero h1 { font-size: 2.6rem; font-weight: 800; margin-bottom: 14px; }
-        .hero p { color: var(--text-muted); font-size: 1.1rem; max-width: 680px; margin: 0 auto; }
-        .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-top: 30px; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
-        .metric { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
-        .metric-title { font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 4px; }
-        .metric-val { font-size: 1.5rem; font-weight: 800; font-family: var(--font-code); color: var(--primary); }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oracle ARM Sniper — simulador de vaga</title>
+<meta name="description" content="Caçador contínuo de vaga ARM A1.Flex na Oracle Cloud (São Paulo) em Nim, menos de 3 MB de RAM segundo o README.">
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#0f1419;color:#e6edf3;line-height:1.55}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.55rem;line-height:1.25;margin:.4em 0}h2{font-size:1.15rem;margin-top:1.6em}
+a{color:#58a6ff}.selo{display:inline-block;background:#1c2b1a;color:#7ee787;border:1px solid #2ea043;border-radius:999px;padding:2px 10px;font-size:.8rem}
+.cartao{background:#161c24;border:1px solid #2a3441;border-radius:12px;padding:16px;margin:16px 0}
+label{display:block;margin:12px 0 4px;font-weight:600}
+input,textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid #2a3441;background:#0f1419;color:#e6edf3;font-size:1rem}
+textarea{font-family:ui-monospace,monospace;font-size:.9rem}
+button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:8px;background:#2ea043;color:#fff;font-size:1.05rem;font-weight:700;cursor:pointer}
+pre{overflow-x:auto;background:#0a0e13;border:1px solid #2a3441;border-radius:8px;padding:12px;font-size:.85rem;white-space:pre-wrap;word-break:break-word}
+.linha{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #232c38}
+.linha strong{text-align:right}.ok{color:#7ee787;font-weight:700}.erro{color:#ff7b72;font-weight:700}
+.nota{color:#9fb0c1;font-size:.9rem}.caixa{display:flex;gap:10px;align-items:flex-start;font-weight:400}
+.caixa input{width:auto;margin-top:5px}fieldset{border:1px solid #2a3441;border-radius:8px}
+footer{color:#9fb0c1;font-size:.88rem;border-top:1px solid #232c38;margin-top:32px;padding-top:14px}
+</style>
 </head>
 <body>
-    <header>
-        <div class="container nav-wrapper">
-            <a href="#" class="logo">⚡ oracle-arm-sniper-nim</a>
-            <a href="https://github.com/kbelludoo/oracle-arm-sniper-nim" target="_blank" style="color:var(--primary); text-decoration:none; font-weight:600; font-size:0.9rem;">GitHub Repo →</a>
-        </div>
-    </header>
-
-    <main class="container">
-        <section class="hero">
-            <h1>Oracle Cloud ARM Capacity Sniper em Nim 2.2</h1>
-            <p>Sniper contínuo para provisionamento de instâncias A1.Flex (4 OCPU / 24GB RAM) em São Paulo com assinatura RSA SHA256 nativa e menos de 3 MB de RAM.</p>
-        </section>
-
-        <section class="card">
-            <div class="grid">
-                <div class="metric">
-                    <div class="metric-title">Região Alvo</div>
-                    <div class="metric-val" style="font-size:1.1rem;">🇧🇷 sa-saopaulo-1</div>
-                </div>
-                <div class="metric">
-                    <div class="metric-title">Shape</div>
-                    <div class="metric-val" style="font-size:1.1rem;">VM.Standard.A1.Flex</div>
-                </div>
-                <div class="metric">
-                    <div class="metric-title">Status do Sniper</div>
-                    <div class="metric-val" style="color:var(--accent-green); font-size:1.2rem;">ONLINE (ORC)</div>
-                </div>
-                <div class="metric">
-                    <div class="metric-title">Consumo de Memória</div>
-                    <div class="metric-val">&lt; 3 MB</div>
-                </div>
-            </div>
-            <p style="color:var(--text-muted); font-size:0.9rem;">Operação autônoma com alertas no Telegram e dashboard JSON em `/status.json`.</p>
-        </section>
-    </main>
+<main>
+<span class="selo">Nim 2.4.4 · ferramenta offline no navegador</span>
+<h1>Oracle ARM Sniper — simulador de vaga</h1>
+<p>Caçador contínuo de vaga ARM A1.Flex na Oracle Cloud (São Paulo) em Nim, menos de 3 MB de RAM segundo o README.</p>
+<section class="cartao">
+<h2>Intervalo × chance → tempo esperado até a vaga</h2>
+<p class="nota">Use agora: preencha e toque no botão. Tudo calcula no seu
+aparelho, sem login, sem enviar dado e sem prometer rodar servidor.</p>
+<div id="ferramenta"></div>
+<noscript><p>Esta ferramenta precisa de JavaScript ligado no navegador.</p></noscript>
+</section>
+<section class="cartao"><h2>Página anterior preservada</h2><p>A página que já estava no ar continua aqui, sem apagar nada: <a href="legado.html">abrir a página anterior de oracle-arm-sniper-nim</a>.</p></section><section class="cartao">
+<h2>Usar o programa de verdade</h2>
+<pre>git clone https://github.com/kbelludoo/oracle-arm-sniper-nim</pre>
+<p>Repositório: <a href="https://github.com/kbelludoo/oracle-arm-sniper-nim">github.com/kbelludoo/oracle-arm-sniper-nim</a></p>
+</section>
+<footer>Feito em Nim puro compilado para JavaScript
+(<a href="fonte/app.nim">fonte app.nim</a>). Ferramenta offline de
+demonstração/cálculo: não roda bot, não loga em conta, não guarda token
+e não controla servidor. Nim 2.4.4.</footer>
+</main>
+<script id="config" type="application/json">{"branch":"master","desc":"Caçador contínuo de vaga ARM A1.Flex na Oracle Cloud (São Paulo) em Nim, menos de 3 MB de RAM segundo o README.","ferramenta":"Intervalo × chance → tempo esperado até a vaga","instalar":"git clone https://github.com/kbelludoo/oracle-arm-sniper-nim","preservar":true,"repo":"oracle-arm-sniper-nim","tipo":"sniper","titulo":"Oracle ARM Sniper — simulador de vaga","utilidade":"Simula tempo esperado até conseguir a vaga ARM","campos":[{"id":"intervalo","rotulo":"Intervalo entre tentativas (min)","valor":"5"},{"id":"chance","rotulo":"Chance de vaga por tentativa (%)","valor":"1"}]}</script>
+<script src="app.js"></script>
 </body>
 </html>
